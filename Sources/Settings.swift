@@ -75,7 +75,7 @@ enum SettingsWindow {
     }
 
     private static func add<V: View>(to tabs: NSTabViewController, _ tab: SettingsTab, _ view: V) {
-        let host = NSHostingController(rootView: view.environmentObject(Store.shared))
+        let host = NSHostingController(rootView: LanguageRoot { view })
         host.sizingOptions = [.preferredContentSize]
         host.title = tab.title
         let item = NSTabViewItem(viewController: host)

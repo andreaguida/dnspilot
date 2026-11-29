@@ -10,7 +10,7 @@ enum WelcomeWindow {
 
     static func show() {
         if controller == nil {
-            let host = NSHostingController(rootView: WelcomeView().environmentObject(Store.shared))
+            let host = NSHostingController(rootView: LanguageRoot { WelcomeView() })
             host.sizingOptions = [.preferredContentSize]
             let window = NSWindow(contentViewController: host)
             window.styleMask = [.titled, .closable, .fullSizeContentView]

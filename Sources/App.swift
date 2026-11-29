@@ -12,8 +12,7 @@ struct DNSPilotApp: App {
 
     var body: some Scene {
         MenuBarExtra(isInserted: $showInMenuBar) {
-            MenuContent()
-                .environmentObject(store)
+            LanguageRoot { MenuContent() }
         } label: {
             if let symbol = store.menuSymbol {
                 Image(systemName: symbol)

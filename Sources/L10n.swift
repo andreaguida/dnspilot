@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Lingua dell'app: segue il sistema (italiano se macOS è in italiano, altrimenti inglese)
 /// oppure quella scelta nelle impostazioni.
@@ -42,6 +43,22 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .it: return "Italiano"
         case .en: return "English"
         }
+    }
+}
+
+/// Contenitore di ogni finestra: quando cambia la lingua ricostruisce tutta la vista,
+/// così si traducono anche le parti che SwiftUI non ridisegnerebbe da sola
+/// (banner e righe senza dati propri).
+struct LanguageRoot<Content: View>: View {
+    @ObservedObject var store = Store.shared
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        content
+            .id(store.language)
+            .environmentObject(store)
     }
 }
 
