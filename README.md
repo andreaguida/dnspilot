@@ -32,7 +32,7 @@ DNS Pilot is a lightweight menu bar app for macOS. It measures the main public D
 
 ### Download and install
 
-1. Download `DNS-Pilot-0.8.1.dmg` from the [Releases](../../releases/latest) page.
+1. Download `DNS-Pilot-0.8.2.dmg` from the [Releases](../../releases/latest) page.
 2. Open the DMG and drag **DNS Pilot** onto the **Applications** folder.
 3. Open DNS Pilot from Applications.
 
@@ -89,7 +89,7 @@ DNS Pilot è una piccola app per la barra dei menu di macOS. Misura i principali
 
 ### Scaricarla e installarla
 
-1. Scarica `DNS-Pilot-0.8.1.dmg` dalla pagina [Releases](../../releases/latest).
+1. Scarica `DNS-Pilot-0.8.2.dmg` dalla pagina [Releases](../../releases/latest).
 2. Apri il DMG e trascina **DNS Pilot** nella cartella **Applicazioni**.
 3. Apri DNS Pilot da Applicazioni.
 
