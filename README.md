@@ -17,17 +17,6 @@
   <img src="docs/screenshots/status.png" width="620" alt="DNS Pilot status window with the latest check ranking">
 </p>
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/servers.png" alt="Servers and filters"><br><sub>Servers and filters · Server e filtri</sub></td>
-    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings"><br><sub>Settings · Impostazioni</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/log.png" alt="Log"><br><sub>Log · Registro</sub></td>
-    <td align="center"><img src="docs/screenshots/about.png" alt="About"><br><sub>About · Info</sub></td>
-  </tr>
-</table>
-
 ---
 
 ## English
@@ -141,6 +130,25 @@ Lo script compila un'app universale nella cartella `build/` e propone di copiarl
 - Registro: `~/Library/Logs/DNS Pilot.log`
 
 Per disinstallarla scegli **Impostazioni → Torna ai DNS automatici della rete**, esci dall'app e spostala nel Cestino.
+
+---
+
+## Screenshots · Schermate
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/menu.png" alt="Menu bar menu"><br><sub>Menu bar · Barra dei menu</sub></td>
+    <td align="center"><img src="docs/screenshots/servers.png" alt="Servers and filters"><br><sub>Servers and filters · Server e filtri</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings"><br><sub>Settings · Impostazioni</sub></td>
+    <td align="center"><img src="docs/screenshots/log.png" alt="Log"><br><sub>Log · Registro</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/about.png" alt="About"><br><sub>About · Info</sub></td>
+    <td></td>
+  </tr>
+</table>
 
 ---
 
