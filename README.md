@@ -13,6 +13,21 @@
   <a href="../../releases/latest"><b>⬇︎ Download the latest version</b></a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/status.png" width="620" alt="DNS Pilot status window with the latest check ranking">
+</p>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/servers.png" alt="Servers and filters"><br><sub>Servers and filters · Server e filtri</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings"><br><sub>Settings · Impostazioni</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/log.png" alt="Log"><br><sub>Log · Registro</sub></td>
+    <td align="center"><img src="docs/screenshots/about.png" alt="About"><br><sub>About · Info</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## English
