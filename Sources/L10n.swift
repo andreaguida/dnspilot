@@ -22,6 +22,20 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// I testi di sistema (pulsanti Annulla/OK, menu standard) seguono AppleLanguages,
+    /// che macOS legge solo all'avvio: si imposta qui e vale dal riavvio successivo.
+    static func applyToSystemStrings(_ lang: AppLanguage) {
+        let d = UserDefaults.standard
+        switch lang {
+        case .system: d.removeObject(forKey: "AppleLanguages")
+        case .it: d.set(["it"], forKey: "AppleLanguages")
+        case .en: d.set(["en"], forKey: "AppleLanguages")
+        }
+    }
+
+    /// Lingua con cui è partita l'app (per sapere se serve un riavvio).
+    static let atLaunch: Bool = isItalian
+
     var title: String {
         switch self {
         case .system: return L("Come il sistema", "Same as system")

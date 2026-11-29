@@ -20,6 +20,7 @@ enum Paths {
     static let running = state + "/running"
     static let error = state + "/error"
     static let proposal = state + "/proposal"
+    static let events = state + "/events.log"
     static let log = NSHomeDirectory() + "/Library/Logs/DNS Pilot.log"
     static let engineDir = (Bundle.main.resourceURL ?? URL(fileURLWithPath: "/")).appendingPathComponent("engine").path
     static let engine = engineDir + "/dnspilot"
@@ -336,6 +337,7 @@ struct Snapshot: Equatable {
     var permissionError = false
     var resultsText = ""
     var lastChange = ""
+    var eventsText = ""
     var lastRun: Date?
     var measuring = false
     var configText = ""
@@ -353,6 +355,7 @@ struct Snapshot: Equatable {
         s.permissionError = fm.fileExists(atPath: Paths.error)
         s.resultsText = readText(Paths.results)
         s.lastChange = readText(Paths.lastChange).trimmingCharacters(in: .whitespacesAndNewlines)
+        s.eventsText = readText(Paths.events)
         if let t = TimeInterval(readText(Paths.lastRun).trimmingCharacters(in: .whitespacesAndNewlines)) {
             s.lastRun = Date(timeIntervalSince1970: t)
         }
@@ -376,11 +379,19 @@ final class Store: ObservableObject {
     @Published var resolvers: [Resolver] = []
     @Published var results: [ResultRow] = []
     @Published var errorMessage: String?
+    @Published var events: [LogEvent] = []
+
+    /// Ultimo cambio di DNS, nella lingua attiva.
+    var lastChangeText: String? {
+        guard let e = events.last(where: { $0.isChange }) else { return nil }
+        return Store.relative(e.date).capitalizedFirst + ": " + e.changeSummary
+    }
     /// Cambiando lingua tutte le viste che osservano lo store si ridisegnano.
     @Published var language: AppLanguage = AppLanguage.current
 
     func setLanguage(_ lang: AppLanguage) {
         UserDefaults.standard.set(lang.rawValue, forKey: AppLanguage.defaultsKey)
+        AppLanguage.applyToSystemStrings(lang)
         language = lang
         SettingsWindow.relabel()
     }
@@ -481,7 +492,7 @@ final class Store: ObservableObject {
     }
 
     private func applied(_ s: Snapshot) {
-        seenChange = nil // il cambio l'ha deciso l'utente: niente notifica
+        // il cambio l'ha deciso l'utente: niente notifica (non è "change" automatico)
         apply(s)
     }
 
@@ -536,10 +547,14 @@ final class Store: ObservableObject {
         if s.configText != snap.configText { config = ConfigFile(text: s.configText) }
         if s.resolversText != snap.resolversText { resolvers = ResolversFile.parse(s.resolversText) }
         if s.resultsText != snap.resultsText { results = ResultRow.parse(s.resultsText) }
-        if let seen = seenChange, !s.lastChange.isEmpty, s.lastChange != seen, notifyEnabled {
-            Notifier.post(Store.changeMessage(s.lastChange))
+        if s.eventsText != snap.eventsText { events = LogEvent.parse(s.eventsText) }
+        // Notifica solo per i cambi fatti dalla ricerca automatica, non per quelli scelti dall'utente
+        let last = events.last(where: { $0.isChange })
+        let key = last.map { "\($0.date.timeIntervalSince1970)\($0.code)" }
+        if let seen = seenChange, let last = last, key != seen, last.isAutomaticChange, notifyEnabled {
+            Notifier.post(last.changeSummary)
         }
-        seenChange = s.lastChange
+        seenChange = key ?? ""
         if s != snap { snap = s }
     }
 
@@ -640,7 +655,7 @@ final class Store: ObservableObject {
         return body
     }
 
-    static func logTail() -> String {
+    static func legacyLogTail() -> String {
         readText(Paths.log).split(separator: "\n", omittingEmptySubsequences: false).suffix(400).joined(separator: "\n")
     }
 
@@ -724,4 +739,8 @@ final class Store: ObservableObject {
             return false
         }
     }
+}
+
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

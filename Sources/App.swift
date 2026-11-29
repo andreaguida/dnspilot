@@ -42,6 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: ["showInMenuBar": true, "showInDock": false, "showWindowAtLaunch": true])
+        _ = AppLanguage.atLaunch
+        // Allinea anche i testi di sistema alla lingua scelta (vale dal prossimo avvio)
+        AppLanguage.applyToSystemStrings(AppLanguage.current)
         AppIcons.follow()
         Notifier.setup()
         Store.shared.start()
@@ -252,5 +255,18 @@ enum ProposalAlert {
             (applyButtonIsSecond && response == .alertSecondButtonReturn) {
             store.applyProposal()
         }
+    }
+}
+
+enum Relauncher {
+    /// Riapre l'app: serve perché anche i testi di sistema cambino lingua.
+    @MainActor
+    static func relaunch() {
+        let path = Bundle.main.bundlePath.replacingOccurrences(of: "'", with: "'\\''")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; /usr/bin/open '\(path)'"]
+        try? p.run()
+        NSApp.terminate(nil)
     }
 }

@@ -41,6 +41,18 @@ INTERACTIVE=0; [ -t 1 ] && INTERACTIVE=1
 # Testi in italiano o in inglese, secondo la lingua scelta nell'app (DNSPILOT_LANG)
 T() { if [ "$DNSPILOT_LANG" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
+# Registro strutturato per l'app, indipendente dalla lingua: data<TAB>codice<TAB>argomenti...
+# L'app lo traduce al momento di mostrarlo, così cambiando lingua cambia anche il registro.
+ev() {
+  [ -d "$STATE_DIR" ] || return 0
+  local line="$(date +%s)" a
+  for a in "$@"; do line="$line"$'\t'"${a//$'\t'/ }"; done
+  echo "$line" >> "$STATE_DIR/events.log"
+  if [ "$(wc -l < "$STATE_DIR/events.log")" -gt 3000 ]; then
+    tail -n 2000 "$STATE_DIR/events.log" > "$STATE_DIR/events.tmp" && mv "$STATE_DIR/events.tmp" "$STATE_DIR/events.log"
+  fi
+}
+
 log() {
   if [ -w "$LOG" ] || { [ ! -e "$LOG" ] && [ -w "$(dirname "$LOG")" ]; }; then
     echo "$(date '+%Y-%m-%d %H:%M:%S')  $*" >> "$LOG"
@@ -289,7 +301,7 @@ print_table() {
 evaluate() { # iface servizio apply|dry
   local iface=$1 svc=$2 action=$3
   local cur cands res best b_score b_name b_ip sec s_ip cur_ip cur_score cur_name cur_sec
-  local target target_label cur_label switch=0 reason gain fixed_ok ip sc
+  local target target_label cur_label switch=0 reason gain fixed_ok ip sc cur_raw target_raw rc=""
 
   cur=$(configured_dns "$svc")
   cands=$(mktemp "${TMPDIR:-/tmp}/dnspilot.XXXXXX")
@@ -302,10 +314,11 @@ evaluate() { # iface servizio apply|dry
 
   if [ -n "$cur" ]; then
     cur_ip=${cur%% *}
-    cur_label=$(dns_label "$res" $cur)
+    cur_label=$(dns_label "$res" $cur); cur_raw=$cur_label
   else
     cur_ip=$(network_dns "$iface" | awk '{ print $1 }')
     cur_label="$(T "automatici della rete" "automatic network DNS")${cur_ip:+ ($cur_ip)}"
+    cur_raw="@auto${cur_ip:+ ($cur_ip)}"
   fi
   cur_name=$(name_of "$res" "$cur_ip")
   cur_score=$(score_of "$res" "$cur_ip"); cur_score=${cur_score:-$UNUSABLE}
@@ -317,15 +330,16 @@ evaluate() { # iface servizio apply|dry
       [ -n "$sc" ] && [ "$sc" -lt "$UNUSABLE" ] && fixed_ok=1
     done
     if [ "$fixed_ok" = 1 ]; then
-      target="$FIXED_DNS"; reason="modalità DNS fissi"
+      target="$FIXED_DNS"; reason="$(T "modalità DNS fissi" "fixed DNS mode")"; rc=fixed
     elif [ -n "$(awk -v u="$UNUSABLE" '$1 < u && $2 == "Rete"' "$res")" ]; then
-      target=auto; reason="i DNS fissi non rispondono su questa rete, uso per ora quelli della rete"
+      target=auto; reason="$(T "i DNS fissi non rispondono su questa rete, uso per ora quelli della rete" "the fixed DNS do not answer on this network, using the network DNS for now")"; rc=fixed_dead
     else
       log "$(T "Nessun DNS risponde su $svc: connessione assente o bloccata, nessuna modifica" "No DNS server answers on $svc: no connection or blocked, nothing changed")"
+      ev no_answer "$svc"
       rm -f "$cands" "$res"; return 0
     fi
     if { [ "$target" = auto ] && [ -z "$cur" ]; } || [ "$target" = "$cur" ]; then
-      switch=0; reason="sono quelli previsti dalla modalità DNS fissi"
+      switch=0; reason="$(T "sono quelli previsti dalla modalità DNS fissi" "they are the ones set by fixed DNS mode")"; rc=fixed
     else
       switch=1
     fi
@@ -333,6 +347,7 @@ evaluate() { # iface servizio apply|dry
     best=$(pick_best "$res")
     if [ -z "$best" ]; then
       log "$(T "Nessun DNS risponde su $svc: connessione assente o bloccata, nessuna modifica" "No DNS server answers on $svc: no connection or blocked, nothing changed")"
+      ev no_answer "$svc"
       rm -f "$cands" "$res"; return 0
     fi
     set -- $best; b_score=$1; b_name=$2; b_ip=$3
@@ -345,28 +360,28 @@ evaluate() { # iface servizio apply|dry
     fi
 
     if [ -z "$cur_ip" ]; then
-      switch=1; reason="$(T "non c'era nessun DNS attivo" "no DNS server was active")"
+      switch=1; reason="$(T "non c'era nessun DNS attivo" "no DNS server was active")"; rc=none_active
     elif [ "$cur_score" -ge "$UNUSABLE" ]; then
-      switch=1; reason="$(T "i DNS attuali non rispondono" "the current DNS servers do not answer")"
+      switch=1; reason="$(T "i DNS attuali non rispondono" "the current DNS servers do not answer")"; rc=current_dead
     elif [ "$INCLUDE_NETWORK_DNS" != yes ] && [ "$cur_name" = Rete ] && [ "$b_name" != Rete ]; then
-      switch=1; reason="$(T "hai scelto di non usare i DNS della rete" "you chose not to use the network DNS")"
+      switch=1; reason="$(T "hai scelto di non usare i DNS della rete" "you chose not to use the network DNS")"; rc=network_excluded
     elif [ "$cur_ip" = "$b_ip" ] || { [ "$target" = auto ] && [ -z "$cur" ]; }; then
-      switch=0; reason="$(T "sono già i più veloci" "they are already the fastest")"
+      switch=0; reason="$(T "sono già i più veloci" "they are already the fastest")"; rc=already_fastest
       cur_sec=$(echo "$cur" | awk '{ print $2 }')
       if [ -n "$cur_sec" ] && [ "$(score_of "$res" "$cur_sec")" = "$UNUSABLE" ] && [ -n "$s_ip" ]; then
-        switch=1; target="$cur_ip $s_ip"; reason="$(T "il DNS secondario $cur_sec non risponde" "the secondary DNS $cur_sec does not answer")"
+        switch=1; target="$cur_ip $s_ip"; reason="$(T "il DNS secondario $cur_sec non risponde" "the secondary DNS $cur_sec does not answer")"; rc="secondary_dead|$cur_sec"
       fi
     else
       gain=$((cur_score - b_score))
       if [ "$gain" -ge "$MIN_GAIN_MS" ] && [ $((gain * 100)) -ge $((MIN_GAIN_PCT * cur_score)) ]; then
-        switch=1; reason="$(T "$b_name risponde in $b_score ms contro $cur_score ms" "$b_name answers in $b_score ms vs $cur_score ms")"
+        switch=1; reason="$(T "$b_name risponde in $b_score ms contro $cur_score ms" "$b_name answers in $b_score ms vs $cur_score ms")"; rc="faster|$b_name|$b_score|$cur_score"
       else
-        switch=0; reason="$(T "$b_name è più veloce di soli $gain ms, sotto la soglia" "$b_name is only $gain ms faster, below the threshold")"
+        switch=0; reason="$(T "$b_name è più veloce di soli $gain ms, sotto la soglia" "$b_name is only $gain ms faster, below the threshold")"; rc="below|$b_name|$gain"
       fi
     fi
   fi
 
-  if [ "$target" = auto ]; then target_label="$(T "automatici della rete" "automatic network DNS")"; else target_label=$(dns_label "$res" $target); fi
+  if [ "$target" = auto ]; then target_label="$(T "automatici della rete" "automatic network DNS")"; target_raw="@auto"; else target_label=$(dns_label "$res" $target); target_raw=$target_label; fi
 
   # controllo manuale: si scrive solo la proposta, l'utente decide se applicarla
   if [ "$action" = check ]; then
@@ -382,6 +397,7 @@ evaluate() { # iface servizio apply|dry
       echo "same=$same"
       echo "reason=$reason"
     } > "$STATE_DIR/proposal"
+    ev check "$svc" "$cur_raw" "$cur_score" "$target_raw" "$b_score"
     log "$(T "Controllo su $svc: attuali $cur_label ($(fmt_ms "$cur_score")), consigliati $target_label ($(fmt_ms "$b_score"))" "Check on $svc: current $cur_label ($(fmt_ms "$cur_score")), suggested $target_label ($(fmt_ms "$b_score"))")"
     rm -f "$cands" "$res"
     return 0
@@ -392,10 +408,12 @@ evaluate() { # iface servizio apply|dry
       if set_dns "$svc" $target; then
         rm -f "$STATE_DIR/error"
         log "$(T "CAMBIO su $svc" "CHANGE on $svc"): $cur_label -> $target_label ($reason)"
+        ev change "$svc" "$cur_raw" "$target_raw" "$rc"
         echo "$(date '+%d/%m/%Y %H:%M')  $cur_label -> $target_label ($reason)" > "$STATE_DIR/last_change"
         notify "$(T "Ora uso" "Now using") $target_label: $reason."
       else
         echo noperm > "$STATE_DIR/error"
+        ev error_perm "$svc" "$target_raw"
         log "$(T "ERRORE: macOS non ha permesso di impostare $target_label su $svc (serve un account amministratore)" "ERROR: macOS did not allow setting $target_label on $svc (an administrator account is required)")"
       fi
     else
@@ -404,6 +422,7 @@ evaluate() { # iface servizio apply|dry
   else
     if [ "$action" = apply ]; then
       log "$(T "Nessun cambio su $svc, restano $cur_label" "No change on $svc, keeping $cur_label") ($(fmt_ms "$cur_score")): $reason"
+      ev no_change "$svc" "$cur_raw" "$cur_score" "$rc"
     else
       echo "Esito: nessun cambio, restano $cur_label ($(fmt_ms "$cur_score")): $reason."
     fi
@@ -441,6 +460,7 @@ cmd_run() {
   fi
   if [ "$nid" != "$last_nid" ] && [ -n "$last_nid" ]; then
     log "$(T "Nuova rete rilevata su" "New network detected on") $svc ($iface)"
+    ev new_network "$svc" "$iface"
     sleep 5 # lascia completare il DHCP
     nid=$(network_id)
   fi
@@ -476,14 +496,17 @@ cmd_apply() { # applica i DNS scelti dall'utente: auto oppure uno o più IP
   [ -n "$iface" ] && svc=$(service_for_iface "$iface")
   [ -z "$svc" ] && die "nessuna connessione attiva"
   old=$(configured_dns "$svc")
-  if [ -n "$old" ]; then old=$(dns_label "$STATE_DIR/last_results" $old); else old="$(T "automatici della rete" "automatic network DNS")"; fi
-  if [ "$1" = auto ]; then new="$(T "automatici della rete" "automatic network DNS")"; else new=$(dns_label "$STATE_DIR/last_results" "$@"); fi
+  local old_raw new_raw
+  if [ -n "$old" ]; then old=$(dns_label "$STATE_DIR/last_results" $old); old_raw=$old; else old="$(T "automatici della rete" "automatic network DNS")"; old_raw="@auto"; fi
+  if [ "$1" = auto ]; then new="$(T "automatici della rete" "automatic network DNS")"; new_raw="@auto"; else new=$(dns_label "$STATE_DIR/last_results" "$@"); new_raw=$new; fi
   if set_dns "$svc" "$@"; then
     rm -f "$STATE_DIR/error" "$STATE_DIR/proposal"
     log "$(T "CAMBIO su $svc" "CHANGE on $svc"): $old -> $new ($(T "scelto da te" "your choice"))"
+    ev change_user "$svc" "$old_raw" "$new_raw"
     echo "$(date '+%d/%m/%Y %H:%M')  $old -> $new ($(T "scelto da te" "your choice"))" > "$STATE_DIR/last_change"
   else
     echo noperm > "$STATE_DIR/error"
+    ev error_perm "$svc" "$new_raw"
     log "$(T "ERRORE: macOS non ha permesso di impostare $new su $svc (serve un account amministratore)" "ERROR: macOS did not allow setting $new on $svc (an administrator account is required)")"
     exit 1
   fi
@@ -601,7 +624,7 @@ cmd_reset() { # torna ai DNS automatici della rete
   local iface svc
   iface=$(primary_iface); [ -n "$iface" ] && svc=$(service_for_iface "$iface")
   [ -z "$svc" ] && return 0
-  if set_dns "$svc" auto; then log "$(T "Ripristinati i DNS automatici su" "Automatic DNS restored on") $svc"; else log "$(T "ERRORE: macOS non ha permesso di ripristinare i DNS su" "ERROR: macOS did not allow restoring DNS on") $svc"; return 1; fi
+  if set_dns "$svc" auto; then log "$(T "Ripristinati i DNS automatici su" "Automatic DNS restored on") $svc"; ev reset "$svc"; else log "$(T "ERRORE: macOS non ha permesso di ripristinare i DNS su" "ERROR: macOS did not allow restoring DNS on") $svc"; ev error_perm "$svc" "@auto"; return 1; fi
 }
 
 cmd_restore_original() {

@@ -107,8 +107,8 @@ struct StatusPane: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(store.headline).font(.title3.weight(.semibold))
                     Text(store.subline).foregroundStyle(.secondary)
-                    if !store.snap.lastChange.isEmpty {
-                        Text(L("Ultimo cambio: ", "Last change: ") + store.snap.lastChange)
+                    if let change = store.lastChangeText {
+                        Text(L("Ultimo cambio: ", "Last change: ") + change)
                             .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
@@ -526,6 +526,14 @@ struct PreferencesPane: View {
                         Text(lang.title).tag(lang)
                     }
                 }
+                if AppLanguage.isItalian != AppLanguage.atLaunch {
+                    HStack {
+                        Caption(L("Alcuni pulsanti e menu di sistema cambiano lingua dopo il riavvio dell'app.",
+                                  "Some system buttons and menus change language after restarting the app."))
+                        Spacer()
+                        Button(L("Riavvia ora", "Restart now")) { Relauncher.relaunch() }
+                    }
+                }
             }
 
             Section(L("Funzionamento", "How it works")) {
@@ -628,44 +636,48 @@ struct PreferencesPane: View {
 
 struct LogPane: View {
     @EnvironmentObject var store: Store
-    @State private var text = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(text.isEmpty ? L("Il registro è ancora vuoto.", "The log is still empty.") : text)
-                            .font(.system(size: 11, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                        Color.clear.frame(height: 1).id("end")
+            if store.events.isEmpty {
+                Text(L("Il registro è ancora vuoto.", "The log is still empty."))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                ScrollViewReader { proxy in
+                    List(store.events.suffix(500)) { e in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Image(systemName: e.isError ? "exclamationmark.circle.fill" : (e.isChange ? "arrow.left.arrow.right.circle.fill" : "circle.fill"))
+                                .foregroundStyle(e.isError ? Color.red : (e.isChange ? Color.blue : Color.secondary.opacity(0.4)))
+                                .font(e.isChange || e.isError ? .body : .system(size: 6))
+                                .frame(width: 16)
+                            Text(e.dateText)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 140, alignment: .leading)
+                            Text(e.message)
+                                .font(.callout)
+                                .fontWeight(e.isChange ? .semibold : .regular)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .id(e.id)
                     }
+                    .onAppear { proxy.scrollTo(store.events.last?.id) }
+                    .onChange(of: store.events.count) { _ in proxy.scrollTo(store.events.last?.id) }
                 }
-                .background(Color(nsColor: .textBackgroundColor))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
-                .onAppear {
-                    reload()
-                    proxy.scrollTo("end")
-                }
-                .onChange(of: text) { _ in proxy.scrollTo("end") }
             }
             HStack {
-                Button(L("Apri in Console", "Open in Console")) { NSWorkspace.shared.open(URL(fileURLWithPath: Paths.log)) }
+                Button(L("Apri il registro completo in Console", "Open the full log in Console")) {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: Paths.log))
+                }
                 Spacer()
-                Text("~/Library/Logs/DNS Pilot.log").font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(20)
-        .frame(width: 680, height: 460)
-        .onReceive(store.$snap) { _ in reload() }
-    }
-
-    private func reload() {
-        let t = Store.logTail()
-        if t != text { text = t }
+        .frame(width: 720, height: 480)
     }
 }
 

@@ -35,6 +35,10 @@ fi
 
 lipo -create $built -output "$APP/Contents/MacOS/DNS Pilot"
 cp Info.plist "$APP/Contents/Info.plist"
+for lang in en it; do
+  mkdir -p "$APP/Contents/Resources/$lang.lproj"
+  printf '"CFBundleDisplayName" = "DNS Pilot";\n' > "$APP/Contents/Resources/$lang.lproj/InfoPlist.strings"
+done
 cp Resources/AppIcon.icns Resources/AppIcon-Light.png Resources/AppIcon-Dark.png Resources/MenuBarIcon.png "$APP/Contents/Resources/"
 cp engine/dnspilot engine/dnspilot.conf engine/resolvers.conf "$APP/Contents/Resources/engine/"
 chmod 755 "$APP/Contents/Resources/engine/dnspilot"
